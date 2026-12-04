@@ -1,97 +1,62 @@
 #include <bits/stdc++.h>
 using namespace std;
-
 #define int long long
-#define pii pair<int,int>
-#define f first
-#define s second
-#define vvi vector<vector<int>>
-using mtuple = tuple<int, int>;
-#define vt vector<tuple>
-#define pqueue priority_queue<mtuple, vector<mtuple>, greater<mtuple>>
-const int MAXN  =1e6+4;
-const int INF_mx = 0x3f3f3f3f3f3f3f3f;
-const int mod = 1e9+7;
-const int P1 = 31;
-const int P2 = 37;
-const int M1 = 1e9+33;
-const int M2 = 1e9+93;
-int prefix_hash1[MAXN];
-int prefix_hash2[MAXN];
-int power1[MAXN];
-int power2[MAXN];
 
-// string matching
+// Double String Hashing - O(N) build, O(1) query (retorna int 64-bit)
+// Chamar init_hash() UMA VEZ no main!
+const int MAXN = 1e6 + 5;
+const int M1 = 1e9 + 7, M2 = 1e9 + 9;
+int P, pw1[MAXN], pw2[MAXN];
 
-int mod_mul(int a, int b, int m){
-    return (a*b)%m;
-}
-
-int mod_sub(int a, int b, int m){
-    return (((a-b)%m)+m)%m;
-}
-
-pii hashs(vector<int>& s){
-    int h1=0, h2=0;
-    for(int i=0; i<(int)s.size(); i++){
-        h1 = (h1*P1+s[i])%M1;
-        h2 = (h2*P2+s[i])%M2;
-    }
-    return {h1, h2};
-}
-
-void hasher(vector<int>& s){
-    for(int i=0; i<(int)s.size(); i++){
-        int val = s[i];
-        prefix_hash1[i+1] = (prefix_hash1[i]*P1+val)%M1;
-        prefix_hash2[i+1] = (prefix_hash2[i]*P2+val)%M2;
+void init_hash() {
+    mt19937 rng(chrono::steady_clock::now().time_since_epoch().count());
+    P = uniform_int_distribution<int>(3e2, 1e8)(rng);
+    pw1[0] = pw2[0] = 1;
+    for (int i = 1; i < MAXN; i++) {
+        pw1[i] = pw1[i - 1] * P % M1;
+        pw2[i] = pw2[i - 1] * P % M2;
     }
 }
 
-pii sub_hash(int l, int r){
-    int len = r-l+1;
-    int h1 = {mod_sub(prefix_hash1[r+1],mod_mul(prefix_hash1[l], power1[len], M1),M1)};
-    int h2 = {mod_sub(prefix_hash2[r+1],mod_mul(prefix_hash2[l], power2[len], M2),M2)};
-    return {h1, h2};
+struct Hash {
+    vector<int> h1, h2;
+    Hash() {}
+    Hash(const string& s) { // se for vector<int>, trocar tipo (somar +1 se tiver 0)
+        int n = s.size();
+        h1.assign(n + 1, 0); h2.assign(n + 1, 0);
+        for (int i = 0; i < n; i++) {
+            h1[i + 1] = (h1[i] * P + s[i]) % M1;
+            h2[i + 1] = (h2[i] * P + s[i]) % M2;
+        }
+    }
+    int get(int l, int r) { // 0-indexed, inclusivo [l, r]
+        int len = r - l + 1;
+        int a = (h1[r + 1] - h1[l] * pw1[len] % M1 + M1) % M1;
+        int b = (h2[r + 1] - h2[l] * pw2[len] % M2 + M2) % M2;
+        return (a << 32) | b;
+    }
+};
+
+// Opcional: hash de (sub1 + sub2) sabendo o tamanho de sub2
+int concat_hash(int a, int b, int len_b) {
+    int x = ((a >> 32) * pw1[len_b] + (b >> 32)) % M1;
+    int y = ((a & 0xffffffffLL) * pw2[len_b] + (b & 0xffffffffLL)) % M2;
+    return (x << 32) | y;
 }
 
-void ini(){
-    power1[0]=1; power2[0]=1;
-    for(int i=1; i<MAXN; i++){
-        power1[i] = mod_mul(P1, power1[i-1], M1);
-        power2[i] = mod_mul(P2, power2[i-1], M2);
-    }
-}
+/* === RECEITAS RAPIDAS ===
+// 1) Palindromo em O(1):
+string rs(s.rbegin(), s.rend());
+Hash h(s), rh(rs);
+auto is_pal = [&](int l, int r) {
+    return h.get(l, r) == rh.get(n - 1 - r, n - 1 - l);
+};
 
-void solve(){
-    string x, y; cin>>x>>y;
-    int n = x.size(); int m = y.size();
-    if(n<m){
-        cout<<0<<"\n";
-        return;
-    }
-    vector<int> a(n), b(m);
-    for(int i=0; i<n; i++) a[i] = x[i]-'a'+1;
-    for(int i=0; i<m; i++) b[i] = y[i]-'a'+1;
-    int ans = 0;
-    hasher(b);
-    pii a1 = sub_hash(0, m-1);
-    hasher(a);
-    for(int i=0; i<n-m+1; i++){
-        pii a2 = sub_hash(i, m-1+i);
-        if(a1.f==a2.f&&a1.s==a2.s) ans++;
-    }
-    cout<<ans<<"\n";
-}
-
-signed main(){
-    ios_base::sync_with_stdio(false); cin.tie(NULL);
-    #ifndef ONLINE_JUDGE
-        freopen("input.txt", "r", stdin);
-        freopen("output.txt", "w", stdout);
-    #endif
-    ini();
-    int t =1;
-    // cin>>t;
-    while(t--) solve();
-}
+// 2) LCP de s[i..] e t[j..] em O(log N):
+int lo = 0, hi = min((int)s.size() - i, (int)t.size() - j);
+while (lo < hi) {
+    int mid = (lo + hi + 1) / 2;
+    if (hs.get(i, i + mid - 1) == ht.get(j, j + mid - 1)) lo = mid;
+    else hi = mid - 1;
+} // lo = tamanho do maior prefixo comum
+*/

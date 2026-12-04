@@ -50,7 +50,7 @@ void bfs(int x){
 }
 
 void bfs_grid(pii x){
-    memse(dist2, -1, sizeof(dist2));
+    memset(dist2, -1, sizeof(dist2));
     dist2[x.f][x.s] = 0;
     queue<pii> q; q.push(x);
     while(!q.empty()){
